@@ -800,7 +800,6 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               _bottomSheetHandle(),
               const SizedBox(height: 24),
-
               CircleAvatar(
                 radius: 34,
                 backgroundColor: _Palette.primary,
@@ -811,26 +810,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontSize: 28,
                     fontWeight: FontWeight.w700,
                   ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _bottomSheetHandle(),
-            const SizedBox(height: 24),
-
-            CircleAvatar(
-              radius: 34,
-              backgroundColor: _Palette.primary,
-              child: Text(
-                _userName.isNotEmpty ? _userName[0].toUpperCase() : 'U',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
                 ),
               ),
-
               const SizedBox(height: 12),
-
               Text(
                 _userName.isEmpty ? 'OneClick User' : _userName,
                 style: const TextStyle(
@@ -839,14 +821,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-
               const SizedBox(height: 4),
-
               Text(
                 _userEmail,
                 style: const TextStyle(color: _Palette.inkSoft, fontSize: 13),
               ),
-
               const SizedBox(height: 16),
 
               // FOOD SELLER MODE
@@ -880,7 +859,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     onTap: () {
                       if (_auth.currentUser?.uid != accountUid) return;
                       Navigator.pop(sheetContext);
-
                       Navigator.pushAndRemoveUntil(
                         context,
                         MaterialPageRoute(
@@ -892,12 +870,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-              // QuickFix worker account switcher (independent of doctor role)
+              // QuickFix worker account switcher
               _workerModeOption(sheetContext),
 
               // DOCTOR MODE
-
-              // DYNAMIC ROLE SWITCHER (Shows ONLY for Providers/Admins)
               if (_userRole == 'doctor')
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
@@ -907,21 +883,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     border: Border.all(
                       color: AppColors.success.withValues(alpha: 0.3),
                     ),
-            // DOCTOR MODE
-            if (_userRole == 'doctor')
-              Container(
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: AppColors.success.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppRadius.card),
-                  border: Border.all(
-                    color: AppColors.success.withValues(alpha: 0.3),
-                  ),
-                ),
-                child: ListTile(
-                  leading: const Icon(
-                    Icons.medical_services_rounded,
-                    color: AppColors.success,
                   ),
                   child: ListTile(
                     leading: const Icon(
@@ -1009,10 +970,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   _onNavigationSelected(3);
                 },
               ),
-              title: const Text('My Profile'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.pop(sheetContext),
-            ),
 
               // ACTIVITY
               ListTile(
@@ -1027,10 +984,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   _onNavigationSelected(2);
                 },
               ),
-              title: const Text('My Activity'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () => Navigator.pop(sheetContext),
-            ),
 
               const Divider(),
 
@@ -1071,20 +1024,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Logged out successfully')),
                   );
-                  Navigator.of(context)
-                      .pushNamedAndRemoveUntil('/login', (route) => false);
+                  Navigator.of(context).pushNamedAndRemoveUntil(
+                    '/login',
+                    (route) => false,
+                  );
                 },
               ),
-            ], // children
-          ), // Column
-        ), // SingleChildScrollView
-      ), // _GlassSheet
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Logged out successfully')),
-                );
-              },
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ).whenComplete(() {
