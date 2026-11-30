@@ -39,7 +39,11 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
   // ============================================================
   GenerativeModel? _model;
   ChatSession? _chat;
-  static const _modelName = 'gemini-3.8-flash';
+  static const _modelName = 'gemini-3.5-flash-lite';
+  static const _idleTimeout = Duration(seconds: 75);
+  static const _totalTimeout = Duration(seconds: 150);
+  List<Content> _completedHistory = [];
+  String _streamingText = '';
 
   // Preset questions for the user to tap quickly
   final List<String> _quickQuestions = [
@@ -78,6 +82,7 @@ class _AiAssistantScreenState extends State<AiAssistantScreen> {
     if (_chat != null) return _chat!;
     _model = FirebaseAI.googleAI().generativeModel(
       model: _modelName,
+      generationConfig: GenerationConfig(maxOutputTokens: 768),
       systemInstruction: Content.system('''
 You are OneClick Health AI.
 
@@ -115,12 +120,15 @@ If the user describes potentially serious symptoms, tell the user that urgent pr
 COMMUNICATION STYLE:
 - Be friendly, calm, and concise.
 - Use simple English.
+- Keep responses brief, usually under 120 words.
+- Put urgent safety advice first.
+- Do not ask for personal or medical identifiers.
 - Do not pretend that AI advice is a medical diagnosis.
 '''),
     );
 
     // Start a continuous chat session to remember previous messages
-    return _chat = _model!.startChat();
+    return _chat = _model!.startChat(history: _completedHistory);
   }
 
   // ============================================================
@@ -185,47 +193,76 @@ COMMUNICATION STYLE:
       return; // Stop here, do not send to Gemini
     }
 
-    // 3. SEND TO GEMINI AI
+    // 3. Stream the response using the faster Gemini model.
+    final stopwatch = Stopwatch()..start();
     try {
       final chat = _initializeAI();
-      final response = await chat.sendMessage(Content.text(message))
-          .timeout(const Duration(seconds: 45));
+      final buffer = StringBuffer();
+      if (kDebugMode) {
+        debugPrint('OneClick Health AI: Streaming $_modelName');
+      }
+
+      final stream = chat.sendMessageStream(Content.text(message));
+      await for (final chunk in stream.timeout(
+        _idleTimeout,
+        onTimeout: (sink) {
+          sink.addError(TimeoutException('No AI stream data received'));
+          sink.close();
+        },
+      )) {
+        if (!mounted) return;
+        if (stopwatch.elapsed > _totalTimeout) {
+          throw TimeoutException('AI request exceeded time limit');
+        }
+        final text = chunk.text;
+        if (text == null || text.isEmpty) continue;
+        if (buffer.isEmpty && kDebugMode) {
+          debugPrint('OneClick Health AI: First text after '
+              '${stopwatch.elapsedMilliseconds} ms');
+        }
+        buffer.write(text);
+        setState(() => _streamingText = buffer.toString());
+        _scrollToBottom();
+      }
       if (!mounted) return;
-
-      final String responseText = response.text?.trim() ?? '';
-      final String aiText = responseText.isNotEmpty
-          ? responseText
-          : 'Sorry, I could not generate a response. Please try again.';
-
-      // Check if AI or user mentioned a doctor specialty
+      final aiText = buffer.toString().trim();
+      if (aiText.isEmpty) {
+        throw StateError('AI returned no text');
+      }
+      // Save only completed chat turns, not failed partial responses.
+      _completedHistory = List<Content>.of(chat.history);
       final recommendation = _detectRecommendation(aiText);
-
-      // Add AI response to the screen
       setState(() {
-        _messages.add(
-          _ChatMessage(
-            text: aiText,
-            isUser: false,
-            recommendation: recommendation,
-          ),
-        );
-        _isTyping = false; // Stop loading animation
+        _streamingText = '';
+        _messages.add(_ChatMessage(
+          text: aiText,
+          isUser: false,
+          recommendation: recommendation,
+        ));
+        _isTyping = false;
       });
+      if (kDebugMode) {
+        debugPrint('OneClick Health AI: Completed in '
+            '${stopwatch.elapsedMilliseconds} ms');
+      }
       _scrollToBottom();
     } catch (error) {
-      // Discard failed session, including any request still running after timeout.
+      // Recreate the session from the last successful conversation.
       _chat = null;
       _model = null;
-      final message = _friendlyError(error);
+      final friendly = _friendlyError(error);
       if (kDebugMode) {
-        debugPrint('OneClick Health AI: ${error.runtimeType}; $message');
+        debugPrint('OneClick Health AI: ${error.runtimeType}; $friendly');
       }
       if (!mounted) return;
       setState(() {
-        _messages.add(_ChatMessage(text: message, isUser: false));
+        _streamingText = '';
+        _messages.add(_ChatMessage(text: friendly, isUser: false));
         _isTyping = false;
       });
       _scrollToBottom();
+    } finally {
+      stopwatch.stop();
     }
   }
 
@@ -730,7 +767,14 @@ COMMUNICATION STYLE:
               itemBuilder: (context, index) {
                 // Show typing animation if AI is loading
                 if (index == _messages.length && _isTyping) {
-                  return const _TypingBubble();
+                  if (_streamingText.isEmpty) return const _TypingBubble();
+                  return _MessageBubble(
+                    message: _ChatMessage(
+                      text: '$_streamingText\n\n[Response in progress]',
+                      isUser: false,
+                    ),
+                    onRecommendationTap: null,
+                  );
                 }
 
                 final message = _messages[index];
